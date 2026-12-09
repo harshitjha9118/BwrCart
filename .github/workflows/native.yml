@@ -11,6 +11,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -32,7 +34,14 @@ jobs:
           done
           rm -f native/app/src/main/res/drawable/logo.xml
       - run: gradle -p native assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: BwrCart-Native-Prototype
-          path: native/app/build/outputs/apk/*/debug/*.apk
+      - name: Prepare individual APKs
+        run: |
+          mkdir -p release
+          cp native/app/build/outputs/apk/customer/debug/*.apk release/BwrCart.apk
+          cp native/app/build/outputs/apk/partner/debug/*.apk release/BwrCart-Partner.apk
+          cp native/app/build/outputs/apk/admin/debug/*.apk release/BwrCart-Admin.apk
+      - name: Publish separate APK downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "native-test-${GITHUB_RUN_ID}" release/*.apk --title "BwrCart Native testing build" --notes "Debug testing APKs; not production-ready." --prerelease --target "$GITHUB_SHA"
