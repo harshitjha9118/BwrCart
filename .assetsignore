@@ -1,0 +1,9 @@
+database/
+supabase/
+.git/
+.github/
+wrangler.jsonc
+README.md
+*.sql
+*.env
+.env*
