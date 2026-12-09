@@ -4,6 +4,9 @@ on:
   push:
     paths:
       - 'native/**'
+      - 'customer.png'
+      - 'partner.png'
+      - 'admin.png'
       - '.github/workflows/native.yml'
 jobs:
   build:
@@ -21,6 +24,13 @@ jobs:
         with:
           packages: ''
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install role-specific launcher icons
+        run: |
+          for role in customer partner admin; do
+            mkdir -p "native/app/src/$role/res/drawable"
+            cp "$role.png" "native/app/src/$role/res/drawable/logo.png"
+          done
+          rm -f native/app/src/main/res/drawable/logo.xml
       - run: gradle -p native assembleDebug
       - uses: actions/upload-artifact@v4
         with:
