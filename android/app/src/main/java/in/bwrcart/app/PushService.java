@@ -1,0 +1,6 @@
+package in.bwrcart.app;
+import android.app.*;import android.content.*;import android.os.*;import com.google.firebase.messaging.*;
+public class PushService extends FirebaseMessagingService {
+ public static void channel(Context c){if(Build.VERSION.SDK_INT>=26)c.getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("orders","Order updates",NotificationManager.IMPORTANCE_HIGH));}
+ @Override public void onMessageReceived(RemoteMessage m){channel(this);if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;RemoteMessage.Notification n=m.getNotification();String title=n==null?"BwrCart":n.getTitle(),body=n==null?m.getData().get("body"):n.getBody();if(body==null)return;PendingIntent p=PendingIntent.getActivity(this,0,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"orders"):new Notification.Builder(this);b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle(title).setContentText(body).setContentIntent(p).setAutoCancel(true);getSystemService(NotificationManager.class).notify((int)System.currentTimeMillis(),b.build());}
+}
