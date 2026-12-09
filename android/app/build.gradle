@@ -1,0 +1,11 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android { namespace 'in.bwrcart.app'; compileSdk 35
+ defaultConfig { applicationId 'in.bwrcart.app'; minSdk 23; targetSdk 35; versionCode 1; versionName '1.0' }
+ flavorDimensions 'role'
+ productFlavors {
+ customer { dimension 'role'; applicationIdSuffix '.customer'; resValue 'string','app_name','BwrCart'; buildConfigField 'String','START_PATH','"/"' }
+ partner { dimension 'role'; applicationIdSuffix '.partner'; resValue 'string','app_name','BwrCart Partner'; buildConfigField 'String','START_PATH','"/rider.html"' }
+ admin { dimension 'role'; applicationIdSuffix '.admin'; resValue 'string','app_name','BwrCart Admin'; buildConfigField 'String','START_PATH','"/admin.html"' }
+ }
+ buildFeatures { buildConfig true }
+}
