@@ -1,0 +1,1 @@
+CREATE OR REPLACE FUNCTION public.unregister_push_token(p_token text) RETURNS void LANGUAGE sql SECURITY DEFINER SET search_path='' AS $$ DELETE FROM public.push_tokens WHERE token=p_token AND user_id=auth.uid(); $$; REVOKE ALL ON FUNCTION public.unregister_push_token(text) FROM PUBLIC,anon; GRANT EXECUTE ON FUNCTION public.unregister_push_token(text) TO authenticated;
