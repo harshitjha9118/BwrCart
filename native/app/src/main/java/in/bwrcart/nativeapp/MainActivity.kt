@@ -1,4 +1,4 @@
-package in.bwrcart.nativeapp
+package `in`.bwrcart.nativeapp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
