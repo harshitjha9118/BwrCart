@@ -1,0 +1,60 @@
+package in.bwrcart.nativeapp
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+import org.json.*
+import java.net.HttpURLConnection
+import java.net.URL
+
+private const val ROOT="https://drvnmwrgioobwhtcsccx.supabase.co"
+private const val KEY="sb_publishable_WChyPSv-EZQ2nj_Pxkw5iA_1eKua0sy"
+private suspend fun api(path:String, token:String="", body:JSONObject?=null):String=withContext(Dispatchers.IO){
+ val c=URL(ROOT+path).openConnection() as HttpURLConnection
+ try {c.connectTimeout=15000;c.readTimeout=15000;c.setRequestProperty("apikey",KEY);if(token.isNotEmpty())c.setRequestProperty("Authorization","Bearer "+token)
+ if(body!=null){c.requestMethod="POST";c.doOutput=true;c.setRequestProperty("Content-Type","application/json");c.outputStream.use{it.write(body.toString().toByteArray())}}
+ val code=c.responseCode;val result=(if(code in 200..299)c.inputStream else c.errorStream)?.bufferedReader()?.use{it.readText()}.orEmpty()
+ if(code !in 200..299)throw Exception(runCatching{JSONObject(result).optString("message","Request failed: "+code)}.getOrDefault("Request failed: "+code));result
+ }finally{c.disconnect()}
+}
+private fun rows(s:String):List<JSONObject>{val a=JSONArray(s);return (0 until a.length()).map{a.getJSONObject(it)}}
+class MainActivity:ComponentActivity(){
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFFD52D46))){Screen()}}}
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun Screen(){
+ val role=BuildConfig.ROLE
+ var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
+ suspend fun refresh(){val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true";else->"/rest/v1/orders?select=id,status,total,customer_name,address&order=id.desc"};data=rows(api(path,token))}
+ fun work(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
+ Scaffold(topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={token="";password="";data=emptyList()}){Text("Sign out")}})}){pad->
+ Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ if(token.isEmpty()){
+ Text("Welcome to BwrCart",style=MaterialTheme.typography.headlineMedium)
+ OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
+ OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
+ Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));val t=auth.getString("access_token");val id=auth.getJSONObject("user").getString("id");val p=rows(api("/rest/v1/profiles?select=role&id=eq."+id,t));if(p.firstOrNull()?.optString("role")!=role)throw Exception("This account is not authorized for this app");token=t;password="";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
+ }else{
+ Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
+ Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){(if(role=="customer")listOf("Shops","Products","Orders")else listOf("Orders")).forEach{t->FilterChip(selected=tab==t,onClick={if(!busy){tab=t;work{refresh()}}},label={Text(t)})}}
+ OutlinedTextField(query,{query=it},label={Text("Search")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+ TextButton(onClick={work{refresh()}}){Text("Refresh")}
+ if(data.isEmpty()&&!busy)Text("No records available")
+ LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){items(data.filter{it.toString().contains(query,true)}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleMedium);Text(row.optString("category",row.optString("status")));if(row.has("price"))Text("₹"+row.optString("price"));if(row.has("total"))Text("₹"+row.optString("total"));Text(row.optString("address",row.optString("description")))}}}}
+ }
+ if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+ if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
+ }
+ }
+}
