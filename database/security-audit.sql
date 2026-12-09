@@ -1,0 +1,4 @@
+SELECT schemaname,tablename,rowsecurity FROM pg_tables WHERE schemaname='public' ORDER BY tablename;
+SELECT tablename,policyname,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname='public' ORDER BY tablename,policyname;
+SELECT routine_name,grantee,privilege_type FROM information_schema.routine_privileges WHERE routine_schema='public' AND grantee IN ('PUBLIC','anon','authenticated') ORDER BY routine_name,grantee;
+SELECT table_name,grantee,privilege_type FROM information_schema.role_table_grants WHERE table_schema='public' AND grantee IN ('anon','authenticated') ORDER BY table_name,grantee;
