@@ -1,0 +1,16 @@
+package in.bwrcart.app;
+import android.app.*;import android.os.*;import android.webkit.*;import android.content.*;import android.net.Uri;import android.content.pm.PackageManager;import android.Manifest;import android.widget.*;import android.view.*;
+public class MainActivity extends Activity {
+ static final String HOST="bwrcart.harshjha91185.workers.dev"; WebView web; GeolocationPermissions.Callback geo; String origin; ValueCallback<Uri[]> files;
+ boolean trusted(String u){Uri x=Uri.parse(u);return "https".equals(x.getScheme())&&HOST.equals(x.getHost());}
+ public void onCreate(Bundle b){super.onCreate(b);web=new WebView(this);setContentView(web);if(Build.VERSION.SDK_INT>=35){web.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets s=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(s.left,s.top,s.right,s.bottom);return i;});}WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setGeolocationEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+ web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest q){String u=q.getUrl().toString();if(trusted(u))return false;external(u);return true;}});
+ web.setWebChromeClient(new WebChromeClient(){public void onGeolocationPermissionsShowPrompt(String o,GeolocationPermissions.Callback c){if(!trusted(o)){c.invoke(o,false,false);return;}if(checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED){c.invoke(o,true,false);return;}geo=c;origin=o;requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},4);}
+ public boolean onShowFileChooser(WebView w,ValueCallback<Uri[]> c,FileChooserParams p){if(files!=null)files.onReceiveValue(null);files=c;try{startActivityForResult(p.createIntent(),5);}catch(Exception e){files.onReceiveValue(null);files=null;}return true;}
+ public boolean onCreateWindow(WebView v,boolean d,boolean g,Message m){return false;}});
+ s.setSupportMultipleWindows(false);if(b==null)web.loadUrl("https://"+HOST+BuildConfig.START_PATH);else web.restoreState(b);}
+ void external(String u){try{Uri x=Uri.parse(u);if("https".equals(x.getScheme())||"tel".equals(x.getScheme())||"mailto".equals(x.getScheme()))startActivity(new Intent(Intent.ACTION_VIEW,x));}catch(Exception e){Toast.makeText(this,"Cannot open link",Toast.LENGTH_SHORT).show();}}
+ public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==4&&geo!=null){boolean ok=false;for(int x:g)if(x==PackageManager.PERMISSION_GRANTED)ok=true;geo.invoke(origin,ok,false);geo=null;}}
+ protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d);if(r==5&&files!=null){files.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(c,d));files=null;}}
+ protected void onSaveInstanceState(Bundle b){web.saveState(b);super.onSaveInstanceState(b);}public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+}
