@@ -3,6 +3,11 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
@@ -35,16 +40,25 @@ class MainActivity:ComponentActivity(){
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Screen(){
  val role=BuildConfig.ROLE
- var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
+ var signup by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var notice by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
  suspend fun refresh(){val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true";else->"/rest/v1/orders?select=id,status,total,customer_name,address&order=id.desc"};data=rows(api(path,token))}
  fun work(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
  Scaffold(topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={token="";password="";data=emptyList()}){Text("Sign out")}})}){pad->
- Column(Modifier.padding(pad).padding(16.dp).fillMaxSize(),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Column(Modifier.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
  if(token.isEmpty()){
- Text("Welcome to BwrCart",style=MaterialTheme.typography.headlineMedium)
+ Image(painterResource(R.drawable.logo),contentDescription="BwrCart logo",modifier=Modifier.size(104.dp).align(Alignment.CenterHorizontally))
+ Text(if(signup)"Create your account" else "Welcome to BwrCart",style=MaterialTheme.typography.headlineMedium)
+ if(signup)OutlinedTextField(name,{name=it},label={Text("Full name")},singleLine=true,modifier=Modifier.fillMaxWidth())
  OutlinedTextField(email,{email=it},label={Text("Email")},singleLine=true,modifier=Modifier.fillMaxWidth(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email))
  OutlinedTextField(password,{password=it},label={Text("Password")},singleLine=true,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
- Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));val t=auth.getString("access_token");val id=auth.getJSONObject("user").getString("id");val p=rows(api("/rest/v1/profiles?select=role&id=eq."+id,t));if(p.firstOrNull()?.optString("role")!=role)throw Exception("This account is not authorized for this app");token=t;password="";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
+ if(signup)Button(enabled=!busy,onClick={work{
+ if(name.isBlank()||!android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()||password.length<6)throw Exception("Enter your name, valid email and at least 6 password characters")
+ api("/auth/v1/signup",body=JSONObject().put("email",email.trim()).put("password",password).put("data",JSONObject().put("name",name.trim()).put("customer_name",name.trim())))
+ signup=false;password="";notice="Account registration submitted. Sign in, or check your email if confirmation is required."
+ }},modifier=Modifier.fillMaxWidth()){Text("Create account")}
+ else Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));val t=auth.getString("access_token");val id=auth.getJSONObject("user").getString("id");val p=rows(api("/rest/v1/profiles?select=role&id=eq."+id,t));if(p.firstOrNull()?.optString("role")!=role)throw Exception("This account is not authorized for this app");token=t;password="";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
+ if(role=="customer")TextButton(enabled=!busy,onClick={signup=!signup;error="";notice=""},modifier=Modifier.fillMaxWidth()){Text(if(signup)"Already have an account? Sign in" else "New to BwrCart? Create account")}
+ if(notice.isNotEmpty())Text(notice)
  }else{
  Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
  Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){(if(role=="customer")listOf("Shops","Products","Orders")else listOf("Orders")).forEach{t->FilterChip(selected=tab==t,onClick={if(!busy){tab=t;work{refresh()}}},label={Text(t)})}}
