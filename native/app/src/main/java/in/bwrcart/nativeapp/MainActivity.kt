@@ -4,6 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.res.painterResource
@@ -40,6 +43,7 @@ class MainActivity:ComponentActivity(){
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Screen(){
  val role=BuildConfig.ROLE
+ var signup by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var notice by remember{mutableStateOf("")}
  var signup by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var notice by remember{mutableStateOf("")};var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
  suspend fun refresh(){val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true";else->"/rest/v1/orders?select=id,status,total,customer_name,address&order=id.desc"};data=rows(api(path,token))}
  fun work(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
@@ -56,7 +60,7 @@ class MainActivity:ComponentActivity(){
  api("/auth/v1/signup",body=JSONObject().put("email",email.trim()).put("password",password).put("data",JSONObject().put("name",name.trim()).put("customer_name",name.trim())))
  signup=false;password="";notice="Account registration submitted. Sign in, or check your email if confirmation is required."
  }},modifier=Modifier.fillMaxWidth()){Text("Create account")}
- else Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));val t=auth.getString("access_token");val id=auth.getJSONObject("user").getString("id");val p=rows(api("/rest/v1/profiles?select=role&id=eq."+id,t));if(p.firstOrNull()?.optString("role")!=role)throw Exception("This account is not authorized for this app");token=t;password="";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
+ else if(signup){Button(enabled=!busy,onClick={work{if(name.isBlank()||!phone.matches(Regex("[0-9]{10}"))||password.length<6)throw Exception("Enter name, 10-digit mobile and password of at least 6 characters");api("/auth/v1/signup",body=JSONObject().put("email",email.trim()).put("password",password).put("data",JSONObject().put("name",name.trim()).put("phone",phone).put("customer_name",name.trim()).put("customer_phone",phone)));signup=false;notice="Account created. Sign in to continue (confirm email if requested)."}},modifier=Modifier.fillMaxWidth()){Text("Create account")}}else Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));val t=auth.getString("access_token");val id=auth.getJSONObject("user").getString("id");val p=rows(api("/rest/v1/profiles?select=role&id=eq."+id,t));if(p.firstOrNull()?.optString("role")!=role)throw Exception("This account is not authorized for this app");token=t;password="";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
  if(role=="customer")TextButton(enabled=!busy,onClick={signup=!signup;error="";notice=""},modifier=Modifier.fillMaxWidth()){Text(if(signup)"Already have an account? Sign in" else "New to BwrCart? Create account")}
  if(notice.isNotEmpty())Text(notice)
  }else{
