@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "949235252484",
+    "project_id": "bwrcart-a6de6",
+    "storage_bucket": "bwrcart-a6de6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:949235252484:android:c6f88ce4cf45cab98a2451",
+        "android_client_info": {
+          "package_name": "in.bwrcart.app.admin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSyVTFe_q36PrvVNxmTG4dvXwKCOrPWUE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:949235252484:android:394a2f552939d8a58a2451",
+        "android_client_info": {
+          "package_name": "in.bwrcart.app.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSyVTFe_q36PrvVNxmTG4dvXwKCOrPWUE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:949235252484:android:38915f148e7db3818a2451",
+        "android_client_info": {
+          "package_name": "in.bwrcart.app.partner"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSyVTFe_q36PrvVNxmTG4dvXwKCOrPWUE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
