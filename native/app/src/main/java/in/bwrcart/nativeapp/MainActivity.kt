@@ -64,15 +64,18 @@ class MainActivity:ComponentActivity(){
 @Composable private fun Screen(){
  val role=BuildConfig.ROLE
  val context=LocalContext.current
+ val prefs=remember{context.getSharedPreferences("bwrcart_customer",Context.MODE_PRIVATE)}
  var signup by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var notice by remember{mutableStateOf("")}
  var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
- val basket=remember{mutableStateListOf<JSONObject>()};var address by remember{mutableStateOf("")};var shopId by remember{mutableStateOf("")}
- var location by remember{mutableStateOf<Location?>(null)};var fee by remember{mutableStateOf(0.0)};var pin by remember{mutableStateOf("")};var confirmed by remember{mutableStateOf("")}
- suspend fun refresh(){if(tab=="Cart"){fee=rows(api("/rest/v1/settings?select=delivery_fee&id=eq.1",token)).firstOrNull()?.optDouble("delivery_fee",0.0)?:0.0;return;}val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true"+(if(shopId.isNotEmpty())"&shop_id=eq."+shopId else "");"Riders"->"/rest/v1/profiles?select=id,name,phone&role=eq.rider";"Earnings"->"/rest/v1/orders?select=id,status,total,rider_fee&status=eq.delivered";else->"/rest/v1/orders?select=id,status,total,customer_name,address,created_at&order=id.desc"};data=rows(api(path,token))}
+ val basket=remember{mutableStateListOf<JSONObject>()};var address by remember{mutableStateOf(prefs.getString("address","").orEmpty())};var shopId by remember{mutableStateOf("")}
+ var location by remember{mutableStateOf<Location?>(null)};var fee by remember{mutableStateOf(0.0)};var pin by remember{mutableStateOf(prefs.getString("pin","").orEmpty())};var confirmed by remember{mutableStateOf("")}
+ suspend fun refresh(){if(tab=="Profile")return;if(tab=="Cart"||tab=="Checkout"){fee=rows(api("/rest/v1/settings?select=delivery_fee&id=eq.1",token)).firstOrNull()?.optDouble("delivery_fee",0.0)?:0.0;return;}val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true"+(if(shopId.isNotEmpty())"&shop_id=eq."+shopId else "");"Riders"->"/rest/v1/profiles?select=id,name,phone&role=eq.rider";"Earnings"->"/rest/v1/orders?select=id,status,total,rider_fee&status=eq.delivered";else->"/rest/v1/orders?select=id,status,total,customer_name,address,created_at&order=id.desc"};data=rows(api(path,token))}
  fun work(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
  suspend fun detect(){val l=locate(context);location=l;val allowed=api("/rest/v1/rpc/in_delivery_area",token,JSONObject().put("lat",l.latitude).put("lng",l.longitude));if(allowed.trim()!="true"){location=null;throw Exception("Delivery unavailable at this location")};val a=withContext(Dispatchers.IO){runCatching{Geocoder(context).getFromLocation(l.latitude,l.longitude,1)?.firstOrNull()}.getOrNull()};if(a!=null){address=a.getAddressLine(0).orEmpty();pin=a.postalCode.orEmpty()}}
  val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants[Manifest.permission.ACCESS_FINE_LOCATION]==true)work{detect()}else error="Precise location permission is required"}
- Scaffold(topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={token="";password="";data=emptyList()}){Text("Sign out")}})}){pad->
+ LaunchedEffect(tab,token){if(role=="customer"&&tab=="Orders"&&token.isNotEmpty()){while(true){delay(15000);if(!busy)runCatching{refresh()}}}}
+ LaunchedEffect(address,pin){if(role=="customer")prefs.edit().putString("address",address).putString("pin",pin).apply()}
+ Scaffold(bottomBar={if(role=="customer"&&token.isNotEmpty())NavigationBar{listOf("Shops","Cart","Orders","Profile").forEachIndexed{i,t->NavigationBarItem(selected=tab==t,onClick={if(!busy){tab=t;work{refresh()}}},icon={Text(listOf("⌂","▣","☷","●")[i])},label={Text(if(t=="Shops")"Explore" else t)})}}},topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={token="";password="";data=emptyList()}){Text("Sign out")}})}){pad->
  Column(Modifier.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
  if(token.isEmpty()){
  Image(painterResource(R.drawable.logo),contentDescription="BwrCart logo",modifier=Modifier.size(104.dp).align(Alignment.CenterHorizontally))
@@ -92,13 +95,23 @@ class MainActivity:ComponentActivity(){
  }else{
  if(confirmed.isNotEmpty())Text(confirmed,color=Color(0xFF16834B))
  Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
- val tabs=if(role=="customer")listOf("Shops","Products","Cart","Orders")else if(role=="admin")listOf("Orders","Shops","Products","Riders")else listOf("Orders","Earnings")
+ val tabs=if(role=="customer")listOf("Shops","Products")else if(role=="admin")listOf("Orders","Shops","Products","Riders")else listOf("Orders","Earnings")
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){tabs.forEach{t->TextButton(onClick={if(!busy){tab=t;work{refresh()}}}){Text(t,color=if(tab==t)MaterialTheme.colorScheme.primary else Color.Gray)}}}
- if(tab=="Cart"){
- Text("Your basket",style=MaterialTheme.typography.headlineSmall)
+ if(tab=="Profile"){
+ Text("Your account",style=MaterialTheme.typography.headlineMedium)
+ Text(email)
+ OutlinedTextField(name,{name=it},label={Text("Name")},modifier=Modifier.fillMaxWidth())
+ OutlinedTextField(phone,{phone=it},label={Text("Mobile")},modifier=Modifier.fillMaxWidth())
+ OutlinedTextField(address,{address=it},label={Text("Saved address")},modifier=Modifier.fillMaxWidth())
+ OutlinedTextField(pin,{pin=it},label={Text("PIN code")},modifier=Modifier.fillMaxWidth())
+ Text("Customer care: 9118572113")
+ TextButton(onClick={context.startActivity(android.content.Intent(android.content.Intent.ACTION_DIAL,android.net.Uri.parse("tel:9118572113")))}){Text("Call support")}
+ }else if(tab=="Cart"||tab=="Checkout"){
+ Text(if(tab=="Cart")"Your basket" else "Checkout",style=MaterialTheme.typography.headlineSmall)
  LazyColumn(Modifier.weight(1f)){items(basket.toList()){item->Card(Modifier.fillMaxWidth().padding(vertical=4.dp)){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(item.optString("name"),Modifier.weight(1f));Text("₹"+item.optString("price"));TextButton(onClick={basket.remove(item)}){Text("Remove")}}}}}
  Text("Subtotal ₹"+basket.sumOf{it.optDouble("price",0.0)})
  Text("Delivery ₹"+fee+" • Total ₹"+(fee+basket.sumOf{it.optDouble("price",0.0)}))
+ if(tab=="Cart"){Button(onClick={tab="Checkout"},enabled=basket.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Continue to checkout")}}else{
  OutlinedTextField(name,{name=it},label={Text("Customer name")},modifier=Modifier.fillMaxWidth())
  OutlinedTextField(phone,{phone=it},label={Text("Phone")},modifier=Modifier.fillMaxWidth())
  OutlinedTextField(address,{address=it},label={Text("Delivery address")},modifier=Modifier.fillMaxWidth())
@@ -106,6 +119,7 @@ class MainActivity:ComponentActivity(){
  TextButton(onClick={if(context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)work{detect()}else permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION))}){Text(if(location==null)"Detect delivery location" else "Location verified • Change")}
  Text("Cash on delivery")
  Button(onClick={work{val l=location?:throw Exception("Verify delivery location first");if(name.isBlank()||!phone.matches(Regex("[0-9]{10}"))||!pin.matches(Regex("[0-9]{6}"))||address.length<5)throw Exception("Complete delivery details");val items=JSONArray();basket.groupBy{it.getLong("id")}.forEach{(id,products)->items.put(JSONObject().put("id",id).put("qty",products.size))};val id=api("/rest/v1/rpc/place_local_order",token,JSONObject().put("p_items",items).put("p_name",name).put("p_phone",phone).put("p_address",address+" - "+pin).put("p_lat",l.latitude).put("p_lng",l.longitude));basket.clear();confirmed="Order #"+id+" placed successfully";tab="Orders";refresh()}},enabled=basket.isNotEmpty()&&!busy,modifier=Modifier.fillMaxWidth()){Text("Place COD order")}
+ }
 
  }else{
  OutlinedTextField(query,{query=it},label={Text("Search "+tab.lowercase())},modifier=Modifier.fillMaxWidth(),singleLine=true)
@@ -120,6 +134,8 @@ class MainActivity:ComponentActivity(){
  Text(row.optString("address",row.optString("description")))
  if(role=="customer"&&tab=="Products")Button(onClick={basket.add(row)}){Text("ADD +")}
  if(role=="customer"&&tab=="Shops")Button(onClick={shopId=row.optString("id");tab="Products";work{refresh()}}){Text("View menu")}
+ if(role=="customer"&&tab=="Orders"&&row.optString("status")=="delivered"){var rating by remember(row.optString("id")){mutableStateOf(5)};var review by remember(row.optString("id")){mutableStateOf("")};Row{(1..5).forEach{n->TextButton(onClick={rating=n}){Text(if(n<=rating)"★" else "☆")}}};OutlinedTextField(review,{review=it},label={Text("Review")});TextButton(onClick={work{api("/rest/v1/rpc/review_order",token,JSONObject().put("p_id",row.getLong("id")).put("p_rating",rating).put("p_review",review));confirmed="Review saved"}}){Text("Submit review")}}
+ if(role=="customer"&&tab=="Orders"&&row.optString("status")=="picked_up")TextButton(onClick={work{val raw=api("/rest/v1/rpc/track_my_rider",token,JSONObject().put("p_id",row.getLong("id")));val pos=rows(raw).firstOrNull()?:throw Exception("Rider location unavailable");context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("geo:"+pos.getDouble("lat")+","+pos.getDouble("lng")+"?q="+pos.getDouble("lat")+","+pos.getDouble("lng"))))}}){Text("View rider location")}
  if(role=="customer"&&tab=="Orders"&&row.optString("status") in listOf("pending","accepted","preparing","ready","assigned"))TextButton(enabled=!busy,onClick={work{api("/rest/v1/rpc/cancel_customer_order",token,JSONObject().put("p_id",row.getLong("id")));refresh()}}){Text("Cancel order (within 60 seconds)")}
  if(role=="rider"&&tab=="Orders"){
  val status=row.optString("status")
