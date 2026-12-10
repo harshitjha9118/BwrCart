@@ -42,7 +42,8 @@ class MainActivity:ComponentActivity(){
  val role=BuildConfig.ROLE
  var signup by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var notice by remember{mutableStateOf("")}
  var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
- suspend fun refresh(){val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true";else->"/rest/v1/orders?select=id,status,total,customer_name,address&order=id.desc"};data=rows(api(path,token))}
+ val basket=remember{mutableStateListOf<JSONObject>()};var address by remember{mutableStateOf("")};var shopId by remember{mutableStateOf("")}
+ suspend fun refresh(){if(tab=="Cart")return;val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true"+(if(shopId.isNotEmpty())"&shop_id=eq."+shopId else "");"Riders"->"/rest/v1/profiles?select=id,name,phone&role=eq.rider";"Earnings"->"/rest/v1/orders?select=id,status,total,rider_fee&status=eq.delivered";else->"/rest/v1/orders?select=id,status,total,customer_name,address&order=id.desc"};data=rows(api(path,token))}
  fun work(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
  Scaffold(topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={token="";password="";data=emptyList()}){Text("Sign out")}})}){pad->
  Column(Modifier.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
@@ -63,11 +64,41 @@ class MainActivity:ComponentActivity(){
  if(notice.isNotEmpty())Text(notice)
  }else{
  Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
- Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){(if(role=="customer")listOf("Shops","Products","Orders")else listOf("Orders")).forEach{t->FilterChip(selected=tab==t,onClick={if(!busy){tab=t;work{refresh()}}},label={Text(t)})}}
- OutlinedTextField(query,{query=it},label={Text("Search")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+ val tabs=if(role=="customer")listOf("Shops","Products","Cart","Orders")else if(role=="admin")listOf("Orders","Shops","Products","Riders")else listOf("Orders","Earnings")
+ Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){tabs.forEach{t->TextButton(onClick={if(!busy){tab=t;work{refresh()}}}){Text(t,color=if(tab==t)MaterialTheme.colorScheme.primary else Color.Gray)}}}
+ if(tab=="Cart"){
+ Text("Your basket",style=MaterialTheme.typography.headlineSmall)
+ LazyColumn(Modifier.weight(1f)){items(basket.toList()){item->Card(Modifier.fillMaxWidth().padding(vertical=4.dp)){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically){Text(item.optString("name"),Modifier.weight(1f));Text("₹"+item.optString("price"));TextButton(onClick={basket.remove(item)}){Text("Remove")}}}}}
+ Text("Subtotal ₹"+basket.sumOf{it.optDouble("price",0.0)})
+ OutlinedTextField(name,{name=it},label={Text("Customer name")},modifier=Modifier.fillMaxWidth())
+ OutlinedTextField(phone,{phone=it},label={Text("Phone")},modifier=Modifier.fillMaxWidth())
+ OutlinedTextField(address,{address=it},label={Text("Delivery address")},modifier=Modifier.fillMaxWidth())
+ Text("Cash on delivery • Location verification required")
+ Button(onClick={error="Delivery GPS verification is not integrated in this build."},enabled=basket.isNotEmpty(),modifier=Modifier.fillMaxWidth()){Text("Continue to checkout")}
+ }else{
+ OutlinedTextField(query,{query=it},label={Text("Search "+tab.lowercase())},modifier=Modifier.fillMaxWidth(),singleLine=true)
  TextButton(onClick={work{refresh()}}){Text("Refresh")}
  if(data.isEmpty()&&!busy)Text("No records available")
- LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)){items(data.filter{it.toString().contains(query,true)}){row->Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleMedium);Text(row.optString("category",row.optString("status")));if(row.has("price"))Text("₹"+row.optString("price"));if(row.has("total"))Text("₹"+row.optString("total"));Text(row.optString("address",row.optString("description")))}}}}
+ LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){items(data.filter{it.toString().contains(query,true)}){row->
+ ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleLarge)
+ Text(row.optString("category",row.optString("status")),color=MaterialTheme.colorScheme.primary)
+ if(row.has("price"))Text("₹"+row.optString("price"),style=MaterialTheme.typography.titleMedium)
+ if(row.has("total"))Text("₹"+row.optString("total"),style=MaterialTheme.typography.titleMedium)
+ Text(row.optString("address",row.optString("description")))
+ if(role=="customer"&&tab=="Products")Button(onClick={basket.add(row)}){Text("ADD +")}
+ if(role=="customer"&&tab=="Shops")Button(onClick={shopId=row.optString("id");tab="Products";work{refresh()}}){Text("View menu")}
+ if(role=="rider"&&tab=="Orders"){
+ val status=row.optString("status")
+ if(status=="assigned")Button(enabled=!busy,onClick={work{api("/rest/v1/rpc/respond_delivery",token,JSONObject().put("p_id",row.getLong("id")).put("p_accept",true));refresh()}}){Text("Accept delivery")}
+ if(status=="assigned"||status=="picked_up")Button(enabled=!busy,onClick={work{api("/rest/v1/rpc/advance_order",token,JSONObject().put("p_id",row.getLong("id")).put("p_status",if(status=="assigned")"picked_up" else "delivered"));refresh()}}){Text(if(status=="assigned")"Confirm pickup" else "Complete delivery")}
+ }
+ if(role=="admin"&&tab=="Orders"){
+ val next=when(row.optString("status")){"pending"->"accepted";"accepted"->"preparing";"preparing"->"ready";else->""}
+ if(next.isNotEmpty())Button(enabled=!busy,onClick={work{api("/rest/v1/rpc/advance_order",token,JSONObject().put("p_id",row.getLong("id")).put("p_status",next));refresh()}}){Text(next.replaceFirstChar{it.uppercase()})}
+ }
+ }} }}
+ }
  }
  if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
  if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
