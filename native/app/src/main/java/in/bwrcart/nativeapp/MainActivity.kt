@@ -1,5 +1,21 @@
 package `in`.bwrcart.nativeapp
 import android.os.Bundle
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import android.graphics.BitmapFactory
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.spec.GCMParameterSpec
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -56,6 +72,16 @@ private suspend fun locate(context:Context):Location=withTimeout(30000){
  manager.requestSingleUpdate(provider,listener,Looper.getMainLooper())
  }
 }
+private fun sessionKey():javax.crypto.SecretKey {
+ val ks=KeyStore.getInstance("AndroidKeyStore").apply{load(null)}
+ return (ks.getKey("bwr_session",null) as? javax.crypto.SecretKey) ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore").apply{init(KeyGenParameterSpec.Builder("bwr_session",KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())}.generateKey()
+}
+private fun seal(s:String):String {val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,sessionKey());return Base64.encodeToString(c.iv+c.doFinal(s.toByteArray()),Base64.NO_WRAP)}
+private fun unseal(s:String):String {val b=Base64.decode(s,Base64.NO_WRAP);val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,sessionKey(),GCMParameterSpec(128,b.copyOfRange(0,12)));return String(c.doFinal(b.copyOfRange(12,b.size)))}
+@Composable private fun CatalogPhoto(url:String,category:String){
+ val bitmap by produceState<android.graphics.Bitmap?>(null,url){value=null;if(url.startsWith("https://"))value=withContext(Dispatchers.IO){runCatching{val conn=URL(url).openConnection() as HttpURLConnection;try{conn.connectTimeout=8000;conn.readTimeout=8000;conn.inputStream.use{BitmapFactory.decodeStream(it)}}finally{conn.disconnect()}}.getOrNull()}}
+ Box(Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFFE8E9)),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)else Text(if(category.contains("grocery",true))"🛒" else if(category.contains("sweet",true))"🍬" else "🍽",fontSize=48.sp)}
+}
 private fun rows(s:String):List<JSONObject>{val a=JSONArray(s);return (0 until a.length()).map{a.getJSONObject(it)}}
 class MainActivity:ComponentActivity(){
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setContent{MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFFD52D46))){Screen()}}}
@@ -67,15 +93,20 @@ class MainActivity:ComponentActivity(){
  val prefs=remember{context.getSharedPreferences("bwrcart_customer",Context.MODE_PRIVATE)}
  var signup by remember{mutableStateOf(false)};var name by remember{mutableStateOf("")};var phone by remember{mutableStateOf("")};var notice by remember{mutableStateOf("")}
  var token by remember{mutableStateOf("")};var email by remember{mutableStateOf("")};var password by remember{mutableStateOf("")};var error by remember{mutableStateOf("")};var busy by remember{mutableStateOf(false)};var data by remember{mutableStateOf(emptyList<JSONObject>())};var tab by remember{mutableStateOf(if(role=="customer")"Shops" else "Orders")};var query by remember{mutableStateOf("")};val scope=rememberCoroutineScope()
+ var account by remember{mutableStateOf("")};var refreshSecret by remember{mutableStateOf("")};var category by remember{mutableStateOf("All")};var sort by remember{mutableStateOf("Recommended")}
  val basket=remember{mutableStateListOf<JSONObject>()};var address by remember{mutableStateOf(prefs.getString("address","").orEmpty())};var shopId by remember{mutableStateOf("")}
  var location by remember{mutableStateOf<Location?>(null)};var fee by remember{mutableStateOf(0.0)};var pin by remember{mutableStateOf(prefs.getString("pin","").orEmpty())};var confirmed by remember{mutableStateOf("")}
- suspend fun refresh(){if(tab=="Profile")return;if(tab=="Cart"||tab=="Checkout"){fee=rows(api("/rest/v1/settings?select=delivery_fee&id=eq.1",token)).firstOrNull()?.optDouble("delivery_fee",0.0)?:0.0;return;}val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description&available=eq.true"+(if(shopId.isNotEmpty())"&shop_id=eq."+shopId else "");"Riders"->"/rest/v1/profiles?select=id,name,phone&role=eq.rider";"Earnings"->"/rest/v1/orders?select=id,status,total,rider_fee&status=eq.delivered";else->"/rest/v1/orders?select=id,status,total,customer_name,address,created_at&order=id.desc"};data=rows(api(path,token))}
+ suspend fun refresh(){if(tab=="Profile")return;if(tab=="Cart"||tab=="Checkout"){fee=rows(api("/rest/v1/settings?select=delivery_fee&id=eq.1",token)).firstOrNull()?.optDouble("delivery_fee",0.0)?:0.0;return;}val path=when(tab){"Shops"->"/rest/v1/shops?select=id,name,category,address,image_url&active=eq.true";"Products"->"/rest/v1/products?select=id,name,price,description,category,image_url&available=eq.true"+(if(shopId.isNotEmpty())"&shop_id=eq."+shopId else "");"Riders"->"/rest/v1/profiles?select=id,name,phone&role=eq.rider";"Earnings"->"/rest/v1/orders?select=id,status,total,rider_fee&status=eq.delivered";else->"/rest/v1/orders?select=id,status,total,customer_name,address,created_at&order=id.desc"};data=rows(api(path,token))}
  fun work(block:suspend ()->Unit){if(busy)return;busy=true;error="";scope.launch{try{block()}catch(e:Exception){error=e.message?:"Request failed"}finally{busy=false}}}
+ suspend fun adopt(auth:JSONObject){val t=auth.getString("access_token");val u=auth.getJSONObject("user");val id=u.getString("id");val p=rows(api("/rest/v1/profiles?select=role,name,phone&id=eq."+id,t)).firstOrNull();if(p?.optString("role")!=role)throw Exception("This account is not authorized for this app");if(account!=id){basket.clear();basket.addAll(runCatching{rows(prefs.getString("cart_"+id,"[]").orEmpty())}.getOrDefault(emptyList()))};account=id;email=u.optString("email");name=p?.optString("name").orEmpty();phone=p?.optString("phone").orEmpty();refreshSecret=auth.getString("refresh_token");prefs.edit().putString("session",seal(refreshSecret)).apply();token=t;password=""}
+ LaunchedEffect(Unit){val saved=prefs.getString("session",null);if(saved!=null){busy=true;try{adopt(JSONObject(api("/auth/v1/token?grant_type=refresh_token",body=JSONObject().put("refresh_token",unseal(saved)))));refresh()}catch(e:Exception){error="Session restore failed. Please sign in or retry.";token=""}finally{busy=false}}}
+ LaunchedEffect(token){if(token.isNotEmpty()){delay(45*60*1000L);if(refreshSecret.isNotEmpty())try{adopt(JSONObject(api("/auth/v1/token?grant_type=refresh_token",body=JSONObject().put("refresh_token",refreshSecret))))}catch(e:Exception){error="Session expired. Sign in again.";token=""}}}
+ LaunchedEffect(account){if(account.isNotEmpty())snapshotFlow{basket.toList()}.collect{items->prefs.edit().putString("cart_"+account,JSONArray(items).toString()).apply()}}
  suspend fun detect(){val l=locate(context);location=l;val allowed=api("/rest/v1/rpc/in_delivery_area",token,JSONObject().put("lat",l.latitude).put("lng",l.longitude));if(allowed.trim()!="true"){location=null;throw Exception("Delivery unavailable at this location")};val a=withContext(Dispatchers.IO){runCatching{Geocoder(context).getFromLocation(l.latitude,l.longitude,1)?.firstOrNull()}.getOrNull()};if(a!=null){address=a.getAddressLine(0).orEmpty();pin=a.postalCode.orEmpty()}}
  val permission=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){grants->if(grants[Manifest.permission.ACCESS_FINE_LOCATION]==true)work{detect()}else error="Precise location permission is required"}
  LaunchedEffect(tab,token){if(role=="customer"&&tab=="Orders"&&token.isNotEmpty()){while(true){delay(15000);if(!busy)runCatching{refresh()}}}}
  LaunchedEffect(address,pin){if(role=="customer")prefs.edit().putString("address",address).putString("pin",pin).apply()}
- Scaffold(bottomBar={if(role=="customer"&&token.isNotEmpty())NavigationBar{listOf("Shops","Cart","Orders","Profile").forEachIndexed{i,t->NavigationBarItem(selected=tab==t,onClick={if(!busy){tab=t;work{refresh()}}},icon={Text(listOf("⌂","▣","☷","●")[i])},label={Text(if(t=="Shops")"Explore" else t)})}}},topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={token="";password="";data=emptyList()}){Text("Sign out")}})}){pad->
+ Scaffold(bottomBar={if(role=="customer"&&token.isNotEmpty())NavigationBar{listOf("Shops","Cart","Orders","Profile").forEachIndexed{i,t->NavigationBarItem(selected=tab==t,onClick={if(!busy){tab=t;category="All";query="";if(t=="Products")shopId="";work{refresh()}}},icon={Text(listOf("⌂","▣","☷","●")[i])},label={Text(if(t=="Shops")"Explore" else t)})}}},topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={prefs.edit().remove("session").apply();account="";refreshSecret="";token="";password="";data=emptyList();basket.clear()}){Text("Sign out")}})}){pad->
  Column(Modifier.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
  if(token.isEmpty()){
  Image(painterResource(R.drawable.logo),contentDescription="BwrCart logo",modifier=Modifier.size(104.dp).align(Alignment.CenterHorizontally))
@@ -88,13 +119,13 @@ class MainActivity:ComponentActivity(){
  api("/auth/v1/signup",body=JSONObject().put("email",email.trim()).put("password",password).put("data",JSONObject().put("name",name.trim()).put("customer_name",name.trim()).put("phone",phone).put("customer_phone",phone)))
  signup=false;password="";notice="Account registration submitted. Sign in, or check your email if confirmation is required."
  }},modifier=Modifier.fillMaxWidth()){Text("Create account")}
- else Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));val t=auth.getString("access_token");val id=auth.getJSONObject("user").getString("id");val p=rows(api("/rest/v1/profiles?select=role&id=eq."+id,t));if(p.firstOrNull()?.optString("role")!=role)throw Exception("This account is not authorized for this app");token=t;password="";refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
+ else Button(enabled=!busy,onClick={work{val auth=JSONObject(api("/auth/v1/token?grant_type=password",body=JSONObject().put("email",email.trim()).put("password",password)));adopt(auth);refresh()}},modifier=Modifier.fillMaxWidth()){Text("Sign in")}
  if(role=="customer")TextButton(enabled=!busy,onClick={signup=!signup;error="";notice=""},modifier=Modifier.fillMaxWidth()){Text(if(signup)"Already have an account? Sign in" else "New to BwrCart? Create account")}
  if(!signup)TextButton(enabled=!busy,onClick={work{if(!android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches())throw Exception("Enter a valid email first");api("/auth/v1/recover",body=JSONObject().put("email",email.trim()));notice="If registered, a reset email will be sent."}}){Text("Forgot password?")}
  if(notice.isNotEmpty())Text(notice)
  }else{
  if(confirmed.isNotEmpty())Text(confirmed,color=Color(0xFF16834B))
- Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
+ if(role=="customer"&&tab=="Shops"){Text("DELIVERING TO",fontSize=11.sp,color=Color.Gray,fontWeight=FontWeight.Bold);Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFFD52D46)).padding(20.dp)){Column{Text("Your town. Your favourites.",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold);Text("Food, groceries & more at your doorstep",color=Color.White)}}}else Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
  val tabs=if(role=="customer")listOf("Shops","Products")else if(role=="admin")listOf("Orders","Shops","Products","Riders")else listOf("Orders","Earnings")
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){tabs.forEach{t->TextButton(onClick={if(!busy){tab=t;work{refresh()}}}){Text(t,color=if(tab==t)MaterialTheme.colorScheme.primary else Color.Gray)}}}
  if(tab=="Profile"){
@@ -123,16 +154,18 @@ class MainActivity:ComponentActivity(){
 
  }else{
  OutlinedTextField(query,{query=it},label={Text("Search "+tab.lowercase())},modifier=Modifier.fillMaxWidth(),singleLine=true)
+ if(role=="customer"&&tab in listOf("Shops","Products")){Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("All","Food","Grocery","Sweets").forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat)})}};Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){(if(tab=="Products")listOf("Recommended","Price low","Price high","Name")else listOf("Recommended","Name")).forEach{s->FilterChip(selected=sort==s,onClick={sort=s},label={Text(s)})}}}
  TextButton(onClick={work{refresh()}}){Text("Refresh")}
  if(data.isEmpty()&&!busy)Text("No records available")
- LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){items(data.filter{it.toString().contains(query,true)}){row->
+ LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){items(data.filter{row->row.toString().contains(query,true)&&(role!="customer"||tab !in listOf("Shops","Products")||category=="All"||row.optString("category").let{v->v.contains(category,true)||(category=="Grocery"&&v.contains("station",true))||(category=="Food"&&v.contains("restaurant",true))})}.let{list->when(sort){"Price low"->list.sortedBy{it.optDouble("price",0.0)};"Price high"->list.sortedByDescending{it.optDouble("price",0.0)};"Name"->list.sortedBy{it.optString("name")};else->list}}){row->
  ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
- Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleLarge)
+ if(role=="customer"&&tab in listOf("Shops","Products"))CatalogPhoto(row.optString("image_url"),row.optString("category"))
+ Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
  Text(row.optString("category",row.optString("status")),color=MaterialTheme.colorScheme.primary)
  if(row.has("price"))Text("₹"+row.optString("price"),style=MaterialTheme.typography.titleMedium)
  if(row.has("total"))Text("₹"+row.optString("total"),style=MaterialTheme.typography.titleMedium)
  Text(row.optString("address",row.optString("description")))
- if(role=="customer"&&tab=="Products")Button(onClick={basket.add(row)}){Text("ADD +")}
+ if(role=="customer"&&tab=="Products"){val qty=basket.count{it.optString("id")==row.optString("id")};Row(verticalAlignment=Alignment.CenterVertically){if(qty>0){OutlinedButton(onClick={basket.firstOrNull{it.optString("id")==row.optString("id")}?.let{basket.remove(it)}}){Text("−")};Text(qty.toString(),Modifier.padding(12.dp))};Button(enabled=qty<20,onClick={basket.add(row)}){Text(if(qty==0)"ADD +" else "+")}}}
  if(role=="customer"&&tab=="Shops")Button(onClick={shopId=row.optString("id");tab="Products";work{refresh()}}){Text("View menu")}
  if(role=="customer"&&tab=="Orders"&&row.optString("status")=="delivered"){var rating by remember(row.optString("id")){mutableStateOf(5)};var review by remember(row.optString("id")){mutableStateOf("")};Row{(1..5).forEach{n->TextButton(onClick={rating=n}){Text(if(n<=rating)"★" else "☆")}}};OutlinedTextField(review,{review=it},label={Text("Review")});TextButton(onClick={work{api("/rest/v1/rpc/review_order",token,JSONObject().put("p_id",row.getLong("id")).put("p_rating",rating).put("p_review",review));confirmed="Review saved"}}){Text("Submit review")}}
  if(role=="customer"&&tab=="Orders"&&row.optString("status")=="picked_up")TextButton(onClick={work{val raw=api("/rest/v1/rpc/track_my_rider",token,JSONObject().put("p_id",row.getLong("id")));val pos=rows(raw).firstOrNull()?:throw Exception("Rider location unavailable");context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,android.net.Uri.parse("geo:"+pos.getDouble("lat")+","+pos.getDouble("lng")+"?q="+pos.getDouble("lat")+","+pos.getDouble("lng"))))}}){Text("View rider location")}
