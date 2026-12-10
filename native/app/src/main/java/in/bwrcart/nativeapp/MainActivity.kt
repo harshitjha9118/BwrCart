@@ -1,5 +1,12 @@
 package `in`.bwrcart.nativeapp
 import android.os.Bundle
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.viewinterop.AndroidView
 import org.osmdroid.views.MapView
 import org.osmdroid.util.GeoPoint
@@ -100,7 +107,14 @@ private fun unseal(s:String):String {val b=Base64.decode(s,Base64.NO_WRAP);val c
 }
 private fun rows(s:String):List<JSONObject>{val a=JSONArray(s);return (0 until a.length()).map{a.getJSONObject(it)}}
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setupPush(this);setContent{MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFFD52D46))){Screen()}}}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setupPush(this);setContent{MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFFD52D46))){NativeSplash()}}}
+}
+@Composable private fun NativeSplash(){
+ var ready by remember{mutableStateOf(false)}
+ var grow by remember{mutableStateOf(false)}
+ val scale by animateFloatAsState(if(grow)1f else .65f,tween(650),label="logo")
+ LaunchedEffect(Unit){grow=true;delay(850);ready=true}
+ if(ready)Screen()else Box(Modifier.fillMaxSize().background(Color(0xFFD52D46)),contentAlignment=Alignment.Center){Column(horizontalAlignment=Alignment.CenterHorizontally){Image(painterResource(R.drawable.logo),null,Modifier.size(110.dp).scale(scale));Text("BwrCart",color=Color.White,fontSize=34.sp,fontWeight=FontWeight.Bold);Text("Your town. Your favourites.",color=Color.White)}}
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable private fun Screen(){
@@ -147,7 +161,7 @@ class MainActivity:ComponentActivity(){
  if(!signup)TextButton(enabled=!busy,onClick={work{if(!android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches())throw Exception("Enter a valid email first");api("/auth/v1/recover",body=JSONObject().put("email",email.trim()));notice="If registered, a reset email will be sent."}}){Text("Forgot password?")}
  if(notice.isNotEmpty())Text(notice)
  }else{
- if(confirmed.isNotEmpty())Text(confirmed,color=Color(0xFF16834B))
+ AnimatedVisibility(confirmed.isNotEmpty(),enter=fadeIn()+scaleIn(),exit=fadeOut()){Surface(color=Color(0xFFE5F6EB),shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Text("✓",fontSize=32.sp,color=Color(0xFF16834B));Text(confirmed,Modifier.weight(1f).padding(8.dp),color=Color(0xFF16834B));TextButton(onClick={confirmed=""}){Text("Close")}}}}
  if(role=="customer"&&tab=="Shops"){Text("DELIVERING TO",fontSize=11.sp,color=Color.Gray,fontWeight=FontWeight.Bold);Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFFD52D46)).padding(20.dp)){Column{Text("Your town. Your favourites.",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold);Text("Food, groceries & more at your doorstep",color=Color.White)}}}else Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
  val tabs=if(role=="customer")listOf("Shops","Products")else if(role=="admin")listOf("Orders","Shops","Products","Riders")else listOf("Orders","Earnings")
  Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){tabs.forEach{t->TextButton(onClick={if(!busy){tab=t;work{refresh()}}}){Text(t,color=if(tab==t)MaterialTheme.colorScheme.primary else Color.Gray)}}}
@@ -184,7 +198,7 @@ class MainActivity:ComponentActivity(){
  TextButton(onClick={work{refresh()}}){Text("Refresh")}
  if(data.isEmpty()&&!busy)Text("No records available")
  LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){items(data.filter{row->row.toString().contains(query,true)&&(role!="customer"||tab !in listOf("Shops","Products")||category=="All"||row.optString("category").let{v->v.contains(category,true)||(category=="Grocery"&&v.contains("station",true))||(category=="Food"&&v.contains("restaurant",true))})}.let{list->when(sort){"Price low"->list.sortedBy{it.optDouble("price",0.0)};"Price high"->list.sortedByDescending{it.optDouble("price",0.0)};"Name"->list.sortedBy{it.optString("name")};else->list}}){row->
- ElevatedCard(Modifier.fillMaxWidth()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ ElevatedCard(Modifier.fillMaxWidth().animateItem()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
  if(role=="customer"&&tab in listOf("Shops","Products"))CatalogPhoto(row.optString("image_url"),row.optString("category"))
  Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
  Text(row.optString("category",row.optString("status")),color=MaterialTheme.colorScheme.primary)
