@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -21,6 +23,13 @@ jobs:
         with:
           packages: ''
       - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Install separate app icons
+        run: |
+          for role in customer partner admin; do
+            mkdir -p "android/app/src/$role/res/drawable"
+            cp "$role.png" "android/app/src/$role/res/drawable/logo.png"
+          done
+          rm -f android/app/src/main/res/drawable/logo.xml
       - run: gradle -p android assembleDebug
       - run: |
           mkdir -p apks
@@ -31,3 +40,7 @@ jobs:
         with:
           name: BwrCart-APKs
           path: apks/*.apk
+      - name: Publish individual APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "integrated-${GITHUB_RUN_ID}" apks/*.apk --title "BwrCart integrated Android build" --notes "Web-based Android apps with existing role-specific website features and Firebase bridge. Device verification pending." --prerelease --target "$GITHUB_SHA"
