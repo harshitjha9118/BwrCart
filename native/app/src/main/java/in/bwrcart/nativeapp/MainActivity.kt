@@ -1,6 +1,8 @@
 package `in`.bwrcart.nativeapp
 import android.os.Bundle
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -145,7 +147,9 @@ class MainActivity:ComponentActivity(){
  LaunchedEffect(tracking,token){riderPosition=null;val id=tracking;if(id!=null&&token.isNotEmpty())while(true){riderPosition=runCatching{rows(api("/rest/v1/rpc/track_my_rider",token,JSONObject().put("p_id",id))).firstOrNull()}.getOrNull();delay(15000)}}
  if(tracking!=null)AlertDialog(onDismissRequest={tracking=null},confirmButton={TextButton(onClick={tracking=null}){Text("Close")}},title={Text("Live rider location")},text={val pos=riderPosition;if(pos==null)Text("Waiting for current rider GPS…")else NativeMap(pos.getDouble("lat"),pos.getDouble("lng"))})
  Scaffold(bottomBar={if(role=="customer"&&token.isNotEmpty())NavigationBar{listOf("Shops","Cart","Orders","Profile").forEachIndexed{i,t->NavigationBarItem(selected=tab==t,onClick={if(!busy){tab=t;category="All";query="";if(t=="Products")shopId="";work{refresh()}}},icon={Text(listOf("⌂","▣","☷","●")[i])},label={Text(if(t=="Shops")"Explore" else t)})}}},topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={work{if(pushToken.isNotEmpty())api("/rest/v1/rpc/unregister_push_token",token,JSONObject().put("p_token",pushToken));if(role=="customer")FirebaseMessaging.getInstance().deleteToken();pushToken="";prefs.edit().remove("session").apply();account="";refreshSecret="";token="";password="";data=emptyList();basket.clear()}}){Text("Sign out")}})}){pad->
- Column(Modifier.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ val screenAlpha=remember{Animatable(1f)}
+ LaunchedEffect(tab){screenAlpha.snapTo(.65f);screenAlpha.animateTo(1f,tween(220))}
+ Column(Modifier.graphicsLayer{alpha=screenAlpha.value;translationX=(1f-screenAlpha.value)*32f}.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
  if(token.isEmpty()){
  Image(painterResource(R.drawable.logo),contentDescription="BwrCart logo",modifier=Modifier.size(104.dp).align(Alignment.CenterHorizontally))
  Text(if(signup)"Create your account" else "Welcome to BwrCart",style=MaterialTheme.typography.headlineMedium)
