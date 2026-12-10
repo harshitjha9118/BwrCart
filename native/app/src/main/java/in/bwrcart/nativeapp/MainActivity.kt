@@ -96,7 +96,7 @@ private fun seal(s:String):String {val c=Cipher.getInstance("AES/GCM/NoPadding")
 private fun unseal(s:String):String {val b=Base64.decode(s,Base64.NO_WRAP);val c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,sessionKey(),GCMParameterSpec(128,b.copyOfRange(0,12)));return String(c.doFinal(b.copyOfRange(12,b.size)))}
 @Composable private fun CatalogPhoto(url:String,category:String){
  val bitmap by produceState<android.graphics.Bitmap?>(null,url){value=null;if(url.startsWith("https://"))value=withContext(Dispatchers.IO){runCatching{val conn=URL(url).openConnection() as HttpURLConnection;try{conn.connectTimeout=8000;conn.readTimeout=8000;conn.inputStream.use{BitmapFactory.decodeStream(it)}}finally{conn.disconnect()}}.getOrNull()}}
- Box(Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFFE8E9)),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)else Text(if(category.contains("grocery",true))"🛒" else if(category.contains("sweet",true))"🍬" else "🍽",fontSize=48.sp)}
+ Box(Modifier.fillMaxWidth().height(126.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFFFE8E9)),contentAlignment=Alignment.Center){val b=bitmap;if(b!=null)Image(b.asImageBitmap(),null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop)else Text(if(category.contains("grocery",true))"🛒" else if(category.contains("sweet",true))"🍬" else "🍽",fontSize=48.sp)}
 }
 @Composable private fun NativeMap(lat:Double,lng:Double,select:((Double,Double)->Unit)?=null){
  val context=LocalContext.current
@@ -109,7 +109,7 @@ private fun unseal(s:String):String {val b=Base64.decode(s,Base64.NO_WRAP);val c
 }
 private fun rows(s:String):List<JSONObject>{val a=JSONArray(s);return (0 until a.length()).map{a.getJSONObject(it)}}
 class MainActivity:ComponentActivity(){
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setupPush(this);setContent{MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFFD52D46))){NativeSplash()}}}
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);setupPush(this);setContent{MaterialTheme(colorScheme=lightColorScheme(primary=Color(0xFFE23744),background=Color.White,surface=Color.White,surfaceVariant=Color(0xFFF5F5F5),secondaryContainer=Color(0xFFFFE5E7),onSecondaryContainer=Color(0xFFB51F32))){NativeSplash()}}}
 }
 @Composable private fun NativeSplash(){
  var ready by remember{mutableStateOf(false)}
@@ -146,10 +146,10 @@ class MainActivity:ComponentActivity(){
  LaunchedEffect(token){if(role=="customer"&&token.isNotEmpty()){if(android.os.Build.VERSION.SDK_INT>=33&&context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)notifyPermission.launch(Manifest.permission.POST_NOTIFICATIONS);while(true){val authToken=token;FirebaseMessaging.getInstance().token.addOnSuccessListener{value->if(token==authToken)scope.launch{runCatching{api("/rest/v1/rpc/register_push_token",authToken,JSONObject().put("p_token",value));pushToken=value}}};delay(60000)}}}
  LaunchedEffect(tracking,token){riderPosition=null;val id=tracking;if(id!=null&&token.isNotEmpty())while(true){riderPosition=runCatching{rows(api("/rest/v1/rpc/track_my_rider",token,JSONObject().put("p_id",id))).firstOrNull()}.getOrNull();delay(15000)}}
  if(tracking!=null)AlertDialog(onDismissRequest={tracking=null},confirmButton={TextButton(onClick={tracking=null}){Text("Close")}},title={Text("Live rider location")},text={val pos=riderPosition;if(pos==null)Text("Waiting for current rider GPS…")else NativeMap(pos.getDouble("lat"),pos.getDouble("lng"))})
- Scaffold(bottomBar={if(role=="customer"&&token.isNotEmpty())NavigationBar{listOf("Shops","Cart","Orders","Profile").forEachIndexed{i,t->NavigationBarItem(selected=tab==t,onClick={if(!busy){tab=t;category="All";query="";if(t=="Products")shopId="";work{refresh()}}},icon={Text(listOf("⌂","▣","☷","●")[i])},label={Text(if(t=="Shops")"Explore" else t)})}}},topBar={TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={work{if(pushToken.isNotEmpty())api("/rest/v1/rpc/unregister_push_token",token,JSONObject().put("p_token",pushToken));if(role=="customer")FirebaseMessaging.getInstance().deleteToken();pushToken="";prefs.edit().remove("session").apply();account="";refreshSecret="";token="";password="";data=emptyList();basket.clear()}}){Text("Sign out")}})}){pad->
+ Scaffold(bottomBar={if(role=="customer"&&token.isNotEmpty())NavigationBar{listOf("Shops","Cart","Orders","Profile").forEachIndexed{i,t->NavigationBarItem(selected=tab==t,onClick={if(!busy){tab=t;category="All";query="";if(t=="Products")shopId="";work{refresh()}}},icon={Text(listOf("⌂","▣","☷","●")[i])},label={Text(if(t=="Shops")"Explore" else t)})}}},topBar={if(role!="customer"||token.isEmpty())TopAppBar(title={Text(when(role){"admin"->"BwrCart Admin";"rider"->"BwrCart Partner";else->"BwrCart"})},actions={if(token.isNotEmpty())TextButton(onClick={work{if(pushToken.isNotEmpty())api("/rest/v1/rpc/unregister_push_token",token,JSONObject().put("p_token",pushToken));if(role=="customer")FirebaseMessaging.getInstance().deleteToken();pushToken="";prefs.edit().remove("session").apply();account="";refreshSecret="";token="";password="";data=emptyList();basket.clear()}}){Text("Sign out")}})}){pad->
  val screenAlpha=remember{Animatable(1f)}
  LaunchedEffect(tab){screenAlpha.snapTo(.65f);screenAlpha.animateTo(1f,tween(220))}
- Column(Modifier.graphicsLayer{alpha=screenAlpha.value;translationX=(1f-screenAlpha.value)*32f}.padding(pad).padding(16.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(12.dp)){
+ Column(Modifier.graphicsLayer{alpha=screenAlpha.value;translationX=(1f-screenAlpha.value)*32f}.padding(pad).padding(horizontal=14.dp,vertical=6.dp).fillMaxSize().then(if(token.isEmpty())Modifier.verticalScroll(rememberScrollState()) else Modifier),verticalArrangement=Arrangement.spacedBy(6.dp)){
  if(token.isEmpty()){
  Image(painterResource(R.drawable.logo),contentDescription="BwrCart logo",modifier=Modifier.size(104.dp).align(Alignment.CenterHorizontally))
  Text(if(signup)"Create your account" else "Welcome to BwrCart",style=MaterialTheme.typography.headlineMedium)
@@ -167,9 +167,9 @@ class MainActivity:ComponentActivity(){
  if(notice.isNotEmpty())Text(notice)
  }else{
  AnimatedVisibility(confirmed.isNotEmpty(),enter=fadeIn()+scaleIn(),exit=fadeOut()){Surface(color=Color(0xFFE5F6EB),shape=RoundedCornerShape(16.dp)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Text("✓",fontSize=32.sp,color=Color(0xFF16834B));Text(confirmed,Modifier.weight(1f).padding(8.dp),color=Color(0xFF16834B));TextButton(onClick={confirmed=""}){Text("Close")}}}}
- if(role=="customer"&&tab=="Shops"){Text("DELIVERING TO",fontSize=11.sp,color=Color.Gray,fontWeight=FontWeight.Bold);Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold);Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Color(0xFFD52D46)).padding(20.dp)){Column{Text("Your town. Your favourites.",color=Color.White,fontSize=23.sp,fontWeight=FontWeight.Bold);Text("Food, groceries & more at your doorstep",color=Color.White)}}}else Text("Barua Sagar • Jhansi",style=MaterialTheme.typography.titleMedium)
+ if(role=="customer"&&tab=="Shops"){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text("Delivering to",fontSize=11.sp,color=Color.Gray);Text("Barua Sagar, Jhansi",fontSize=20.sp,fontWeight=FontWeight.Bold)};TextButton(onClick={tab="Profile"}){Text("Account")}}}else Text(if(role=="customer")tab else "Barua Sagar • Jhansi",style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
  val tabs=if(role=="customer")listOf("Shops","Products")else if(role=="admin")listOf("Orders","Shops","Products","Riders")else listOf("Orders","Earnings")
- Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){tabs.forEach{t->TextButton(onClick={if(!busy){tab=t;work{refresh()}}}){Text(t,color=if(tab==t)MaterialTheme.colorScheme.primary else Color.Gray)}}}
+ if(role!="customer"||tab in listOf("Shops","Products"))Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){tabs.forEach{t->TextButton(onClick={if(!busy){tab=t;work{refresh()}}}){Text(t,color=if(tab==t)MaterialTheme.colorScheme.primary else Color.Gray)}}}
  if(tab=="Profile"){
  Text("Your account",style=MaterialTheme.typography.headlineMedium)
  Text(email)
@@ -200,10 +200,10 @@ class MainActivity:ComponentActivity(){
  }else{
  OutlinedTextField(query,{query=it},label={Text("Search "+tab.lowercase())},modifier=Modifier.fillMaxWidth(),singleLine=true)
  if(role=="customer"&&tab in listOf("Shops","Products")){Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){listOf("All","Food","Grocery","Sweets").forEach{cat->FilterChip(selected=category==cat,onClick={category=cat},label={Text(cat)})}};Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)){(if(tab=="Products")listOf("Recommended","Price low","Price high","Name")else listOf("Recommended","Name")).forEach{s->FilterChip(selected=sort==s,onClick={sort=s},label={Text(s)})}}}
- TextButton(onClick={work{refresh()}}){Text("Refresh")}
+ if(role!="customer")TextButton(onClick={work{refresh()}}){Text("Refresh")}
  if(data.isEmpty()&&!busy)Text("No records available")
  LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(12.dp)){items(data.filter{row->row.toString().contains(query,true)&&(role!="customer"||tab !in listOf("Shops","Products")||category=="All"||row.optString("category").let{v->v.contains(category,true)||(category=="Grocery"&&v.contains("station",true))||(category=="Food"&&v.contains("restaurant",true))})}.let{list->when(sort){"Price low"->list.sortedBy{it.optDouble("price",0.0)};"Price high"->list.sortedByDescending{it.optDouble("price",0.0)};"Name"->list.sortedBy{it.optString("name")};else->list}}){row->
- ElevatedCard(Modifier.fillMaxWidth().animateItem()){Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+ ElevatedCard(Modifier.fillMaxWidth().animateItem()){Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
  if(role=="customer"&&tab in listOf("Shops","Products"))CatalogPhoto(row.optString("image_url"),row.optString("category"))
  Text(row.optString("name","Order #"+row.optString("id")),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
  Text(row.optString("category",row.optString("status")),color=MaterialTheme.colorScheme.primary)
@@ -211,7 +211,7 @@ class MainActivity:ComponentActivity(){
  if(row.has("total"))Text("₹"+row.optString("total"),style=MaterialTheme.typography.titleMedium)
  Text(row.optString("address",row.optString("description")))
  if(role=="customer"&&tab=="Products"){val qty=basket.count{it.optString("id")==row.optString("id")};Row(verticalAlignment=Alignment.CenterVertically){if(qty>0){OutlinedButton(onClick={basket.firstOrNull{it.optString("id")==row.optString("id")}?.let{basket.remove(it)}}){Text("−")};Text(qty.toString(),Modifier.padding(12.dp))};Button(enabled=qty<20,onClick={basket.add(row)}){Text(if(qty==0)"ADD +" else "+")}}}
- if(role=="customer"&&tab=="Shops")Button(onClick={shopId=row.optString("id");tab="Products";work{refresh()}}){Text("View menu")}
+ if(role=="customer"&&tab=="Shops")TextButton(onClick={shopId=row.optString("id");tab="Products";work{refresh()}}){Text("View menu")}
  if(role=="customer"&&tab=="Orders"&&row.optString("status")=="delivered"){var rating by remember(row.optString("id")){mutableStateOf(5)};var review by remember(row.optString("id")){mutableStateOf("")};Row{(1..5).forEach{n->TextButton(onClick={rating=n}){Text(if(n<=rating)"★" else "☆")}}};OutlinedTextField(review,{review=it},label={Text("Review")});TextButton(onClick={work{api("/rest/v1/rpc/review_order",token,JSONObject().put("p_id",row.getLong("id")).put("p_rating",rating).put("p_review",review));confirmed="Review saved"}}){Text("Submit review")}}
  if(role=="customer"&&tab=="Orders"&&row.optString("status")=="picked_up")TextButton(onClick={tracking=row.getLong("id")}){Text("Track rider live")}
  if(role=="customer"&&tab=="Orders"&&row.optString("status") in listOf("pending","accepted","preparing","ready","assigned"))TextButton(enabled=!busy,onClick={work{api("/rest/v1/rpc/cancel_customer_order",token,JSONObject().put("p_id",row.getLong("id")));refresh()}}){Text("Cancel order (within 60 seconds)")}
